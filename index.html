@@ -3191,7 +3191,7 @@ function headGuard(L, soft){
       if (ok && fa > ia){ const s0 = coverRect(m.width, m.height, fa, it.fx, it.fy, it.zoom); if (s0.sy > 1) it.fy = (s0.sh / 2) / m.height; }
       if (ok && soft) continue;
     }
-    if (ok || L.keepFill) continue; // בקולאז׳ המשבצת נשארת מלאה – החיתוך כבר הוזז כמה שאפשר לטובת הראשים
+    if (ok || L.keepFill || (it.cell && String(it.shape || '').startsWith('poly:'))) continue; // בקולאז׳ המשבצת נשארת מלאה – החיתוך כבר הוזז כמה שאפשר לטובת הראשים
     if (it.shape && it.shape !== 'rect' && it.shape !== 'rounded' && it.shape !== 'rsoft' && !it.cell) it.shape = 'rect';
     let nw = iw, nh = ih; if (ia > iw / ih) nh = iw / ia; else nw = ih * ia;
     const cx = it.x + it.w/2, cy = it.y + it.h/2;
@@ -8123,6 +8123,10 @@ SPECIAL_FAMS.splice(1, 0, 'homeWall', 'niche', 'wallMelt', 'wallInset', 'band');
   add(CAT_PLAN, {portrait:{niche:1, homeWall:1, wallMelt:1}, group:{homeWall:1, band:1}, event:{band:1, wallInset:1}, detail:{wallInset:1}});
   add(SCENE_PLAN, {family:{homeWall:2}, kids:{wallInset:1}}); }
 { const ca = corkAnchors; corkAnchors = function(L){ // הצל הפנימי של הנישה צמוד לתמונה – גם אחרי ששמירת הראשים שינתה את גודלה
+    for (const it of L.items){ const p = it.anchor; if (!p || (it.at !== 'glow' && it.at !== 'ovals')) continue; delete it.anchor;
+      if (it.at === 'glow') Object.assign(it, {x:p.x - it.off, y:p.y - it.off, w:p.w, h:p.h}); // המסגרת הזוהרת מוסטת מאחורי התמונה בגודלה הסופי
+      else if (p.shape !== 'oval') it.op = 0; else Object.assign(it, {x:p.x - p.w * .08, y:p.y - p.h * .06, w:p.w * 1.16, h:p.h * 1.12}); // בלי אליפסה – בלי קווים
+      delete it.at; }
     for (const it of L.items){ const p = it.anchor; if (!p || it.at !== 'recess') continue; delete it.anchor; delete it.at; Object.assign(it, {x:p.x, y:p.y, w:p.w, h:p.h, rot:p.rot || 0, shape:p.shape === 'arch' ? 'arch' : 'rect'}); }
     return ca(L); }; }
 /* אור חלון / צל עלים – שכבה עדינה מעל כל הכפולה (גם מעל התמונות) */
@@ -8230,10 +8234,12 @@ function genFloatFrames(ids, G, v){
   ids = pickHero(ids, hw / G.H); const hero = ids[0], rest = ids.slice(1);
   items.push(meltHero(hero, hs, hw, G, T));
   const aw = G.W - hw * .82 - G.m * 1.4, area = {x:hs === 'R' ? G.m * 1.4 : hw * .82, y:G.H * .1, w:aw, h:G.H * .8}; // השטח שלא מכוסה ע"י הראשית
-  const fr = Object.assign(proFrame(G), {shape:'rsoft'}), cells = justify(rest, area, G.g * 3);
-  cells.forEach((c, i) => { const s = .93, w = c.w * s, h = c.h * s, rot = (i % 2 ? 1 : -1) * (1.5 + (i * 7 % 3));
-    let x = c.x + (c.w - w)/2; if (Math.abs(x + w/2 - G.pw) < w * .35) x += (x + w/2 < G.pw ? -1 : 1) * w * .4; // לא על הקיפול
-    items.push(P(rest[i], {x, y:c.y + (c.h - h)/2, w, h}, T, Object.assign({rot}, fr))); });
+  const fr = Object.assign(proFrame(G), {shape:'rsoft'}), gap = G.g * 3, fl = G.pw;
+  const halves = [{x:area.x, y:area.y, w:fl - gap - area.x, h:area.h}, {x:fl + gap, y:area.y, w:area.x + area.w - fl - gap, h:area.h}].filter(r => r.w > G.W * .1); // כל חצי בעמוד שלו – לא על הקיפול ולא זה על זה
+  const tot = halves.reduce((s, r) => s + r.w, 0); let at = 0;
+  halves.forEach((r, hi) => { const n = hi === halves.length - 1 ? rest.length - at : Math.round(rest.length * r.w / tot), part = rest.slice(at, at + n); at += n; if (!part.length) return;
+    justify(part, r, gap).forEach((c, i) => { const s = .92, w = c.w * s, h = c.h * s, k = at - n + i, rot = (k % 2 ? 1 : -1) * (1.5 + (k * 7 % 3));
+      items.push(P(part[i], {x:c.x + (c.w - w)/2, y:c.y + (c.h - h)/2, w, h}, T, Object.assign({rot}, fr))); }); });
   if (v % 3 === 1) items.unshift({t:'el', el:'v:band', x:area.x - G.m, y:G.H * .42, w:area.w + G.m * 2, h:G.H * .16, rot:0, op:1, flip:false});
   return {bg:blurBg(hero, T, {rays:v % 3 === 2 ? .7 : 0}), items};
 }
@@ -8257,14 +8263,14 @@ function genBubbles(ids, G, v){
 function genAperture(ids, G, v){
   const T = G.T, items = [], hs = v % 2 ? 'L' : 'R', os = opp(hs), hw = G.pw * .98;
   ids = pickHero(ids, hw / G.H); const hero = ids[0];
-  const wedgeIds = ids.slice(1).sort((a, b) => ((META.get(a) || {}).faces || []).length - ((META.get(b) || {}).faces || []).length).slice(0, 6), k = wedgeIds.length;
+  const fmax = id => ((META.get(id) || {}).faces || []).reduce((m, f) => Math.max(m, f.w), 0) + ((META.get(id) || {}).faces || []).length * .02, wedgeIds = ids.slice(1).sort((a, b) => fmax(a) - fmax(b)).slice(0, 4), k = wedgeIds.length; // לפלחים – תמונות גוף מלא
   items.push(meltHero(hero, hs, hw, G, T, G.W * .1));
   const pg = page(os, G), R = Math.min(pg.w, G.H) * .42, cx = pg.x + pg.w * (os === 'L' ? .5 : .5), cy = G.H * .5, gap = G.g * 1.6, a0 = -Math.PI / 2 + v * .4;
   for (let i = 0; i < k; i++){
     const s = a0 + i * 2 * Math.PI / k, e = s + 2 * Math.PI / k, mid = (s + e) / 2, off = gap / 2 / Math.sin(Math.PI / k);
     const ox = cx + Math.cos(mid) * off, oy = cy + Math.sin(mid) * off, pts = [[ox, oy]];
     const ga = gap / 2 / R; for (let t = 0; t <= 14; t++){ const a = s + ga + (e - s - 2 * ga) * t / 14; pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
-    const bx = polyItemBox(pts); items.push(P(wedgeIds[i], {x:bx.x, y:bx.y, w:bx.w, h:bx.h}, T, Object.assign(proFrame(G, 1.2), {shape:bx.shape})));
+    const bx = polyItemBox(pts); items.push(P(wedgeIds[i], {x:bx.x, y:bx.y, w:bx.w, h:bx.h}, T, Object.assign(proFrame(G, 1.2), {shape:bx.shape, cell:1})));
   }
   items.unshift({t:'el', el:'v:ovals', x:cx - R * 1.08, y:cy - R * 1.08, w:R * 2.16, h:R * 2.16, rot:0, op:.85, flip:false, n:1});
   return {bg:blurBg(hero, T), items};
@@ -8280,7 +8286,7 @@ function genSlants(ids, G, v){
   order.forEach((id, i) => { const L = bx(cut[i]), Rr = bx(cut[i + 1]);
     const lT = i ? L + s/2 + gap/2 : x0, lB = i ? L - s/2 + gap/2 : x0, rT = i < n - 1 ? Rr + s/2 - gap/2 : x1, rB = i < n - 1 ? Rr - s/2 - gap/2 : x1;
     const b2 = polyItemBox([[lT, y0], [rT, y0], [rB, y1], [lB, y1]]);
-    items.push(P(id, {x:b2.x, y:b2.y, w:b2.w, h:b2.h}, T, {border:0, shadow:0, vignette:0, shape:b2.shape})); });
+    items.push(P(id, {x:b2.x, y:b2.y, w:b2.w, h:b2.h}, T, {border:0, shadow:0, vignette:0, shape:b2.shape, cell:1})); });
   L_KEEPFILL = true; // הרצועות נשארות מלאות – החיתוך זז לטובת הפנים
   return {bg:{type:'solid', color:v % 4 < 2 ? '#111111' : '#FFFFFF'}, items};
 }
@@ -8295,7 +8301,7 @@ function genGlowFrames(ids, G, v){
   const pr = [{x:Math.max(area.x, G.pw + G.g * 2), y:area.y, w:area.x + area.w - Math.max(area.x, G.pw + G.g * 2), h:area.h}, {x:area.x, y:area.y, w:Math.min(area.x + area.w, G.pw - G.g * 2) - area.x, h:area.h}];
   parts.forEach((part, pi) => { const r = pr[pi]; if (!part.length || r.w < G.W * .08) { if (part.length) parts[1 - pi].push(...part); return; }
     justify(part, r, G.g * 6).forEach((c, i) => { const cc = inset(c, c.w * .06, c.h * .06), ph = P(part[i], cc, T, {border:Math.max(.5, G.W * .0014), borderColor:'#FFFFFF', shadow:.9, vignette:0});
-      items.push({t:'el', el:'v:glow', x:cc.x - off * 1.8, y:cc.y - off * 1.8, w:cc.w, h:cc.h, rot:0, op:1, flip:false, color:glow}, ph); }); });
+      items.push({t:'el', el:'v:glow', x:cc.x - off * 1.8, y:cc.y - off * 1.8, w:cc.w, h:cc.h, rot:0, op:1, flip:false, color:glow, anchor:ph, at:'glow', off:off * 1.8}, ph); }); });
   return {bg:blurBg(hero, T, {dark:1}), items};
 }
 /* 7. ראשית באליפסה עם קווים דקים, ותמונה נמסה בעמוד השני */
@@ -8307,8 +8313,8 @@ function genOvalHero(ids, G, v){
   rest = pickHero(rest, G.pw * .9 / G.H); const side = rest[0]; rest = rest.slice(1);
   items.push(meltHero(side, hs, G.pw * .95, G, T, G.W * .1));
   const ox = pg.x + (pg.w - ow) / 2, oy = (G.H - oh) / 2;
-  items.push({t:'el', el:'v:ovals', x:ox - ow * .08, y:oy - oh * .06, w:ow * 1.16, h:oh * 1.12, rot:0, op:.9, flip:false, n:3});
-  items.push(P(hero, {x:ox, y:oy, w:ow, h:oh}, T, Object.assign(proFrame(G, 1.4), {shape:'oval'})));
+  const hp = P(hero, {x:ox, y:oy, w:ow, h:oh}, T, Object.assign(proFrame(G, 1.4), {shape:'oval'}));
+  items.push({t:'el', el:'v:ovals', x:ox - ow * .08, y:oy - oh * .06, w:ow * 1.16, h:oh * 1.12, rot:0, op:.9, flip:false, n:3, anchor:hp, at:'ovals'}, hp);
   rest.slice(0, 2).forEach((id, i) => { const d = G.H * .3, x = os === 'L' ? (i ? pg.x + pg.w - d * .9 : pg.x + G.m) : (i ? pg.x + pg.w - d - G.m : pg.x + d * .1), y = i ? G.H - d - G.m : G.m;
     items.push(P(id, {x, y, w:d, h:d}, T, Object.assign(proFrame(G), {shape:'circle'}))); });
   return {bg:blurBg(hero, T), items};
@@ -8332,7 +8338,7 @@ Object.assign(FAMS, {
   bookends:   {min:5, max:9, vars:6, gen:genBookends, w:1.2, name:'שתי ראשיות בקצוות'},
   floatFrames:{min:3, max:7, vars:6, gen:genFloatFrames, w:1.2, name:'מסגרות צפות'},
   bubbles:    {min:3, max:7, vars:6, gen:genBubbles, w:1, name:'עיגולים'},
-  aperture:   {min:6, max:7, vars:4, gen:genAperture, w:1, name:'צמצם מצלמה'},
+  aperture:   {min:5, max:5, vars:4, gen:genAperture, w:1, name:'צמצם מצלמה'},
   slants:     {min:3, max:5, vars:4, gen:genSlants, w:1, name:'רצועות משופעות'},
   glowFrames: {min:4, max:8, vars:6, gen:genGlowFrames, w:1, name:'מסגרות זוהרות'},
   ovalHero:   {min:3, max:5, vars:4, gen:genOvalHero, w:1, name:'אליפסה'},
