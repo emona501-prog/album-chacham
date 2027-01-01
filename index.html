@@ -7952,6 +7952,7 @@ function genMelt(kind){ return (ids, G, v) => {
 }; }
 /* אלבום וינטג׳: מסגרות נייר מעוטרות על נייר ישן */
 function genVintage(ids, G, v){
+  if (FAMS.collage && ids.some(id => ((META.get(id) || {}).faces || []).filter(f => f.w > .015).length > 4)) return FAMS.collage.gen(ids, G, v); // קהל גדול – לא במסגרות קטנות
   const T = G.T, items = [], half = Math.ceil(ids.length / 2), used = {};
   ['R', 'L'].forEach((side, si) => {
     const part = si ? ids.slice(half) : ids.slice(0, half); if (!part.length) return;
@@ -8004,13 +8005,13 @@ Object.assign(FAMS, {
   bigNumber:{min:5, max:10, vars:4, gen:genBigNumber, w:1, name:'מספר גדול'},
   stoneMelt:{min:3, max:6,  vars:2, gen:genMelt('stone'), w:1, name:'אבן ירושלמית'},
   waterMelt:{min:3, max:6,  vars:2, gen:genMelt('water'), w:1, name:'צבעי מים'},
-  vintage:  {min:3, max:8,  vars:3, gen:genVintage, w:1, name:'אלבום וינטג׳'},
+  vintage:  {min:3, max:6,  vars:3, gen:genVintage, w:.7, name:'אלבום וינטג׳'},
   filmHero: {min:4, max:8,  vars:2, gen:genFilmHero, w:1, name:'פילם על תמונה גדולה'},
 });
 SPECIAL_FAMS.splice(1, 0, 'bigNumber', 'stoneMelt', 'waterMelt', 'vintage', 'filmHero');
 { const add = (P0, o) => { for (const k in o) if (P0[k]) Object.assign(P0[k].fams, o[k]); };
-  add(CAT_PLAN, {portrait:{waterMelt:1, vintage:1, bigNumber:1}, group:{vintage:1}, event:{filmHero:1}});
-  add(SCENE_PLAN, {tefillin:{stoneMelt:2}, torah:{stoneMelt:2}, family:{vintage:1}, kids:{waterMelt:1}}); }
+  add(CAT_PLAN, {portrait:{waterMelt:1, vintage:1, bigNumber:1}, event:{filmHero:1}});
+  add(SCENE_PLAN, {tefillin:{stoneMelt:2}, torah:{stoneMelt:2}, kids:{waterMelt:1}}); }
 /* בחירה לפי סוג האירוע: מספר גדול רק כשיש מספר, אבן ירושלמית לבר מצווה, צבעי מים לבנות ולתינוקות */
 { const fitsEv = { bigNumber:() => !!bigNumberVal(), stoneMelt:() => ['barmitzva', 'wedding', 'family', 'general'].includes(S.project.event), waterMelt:() => ['batmitzva', 'newborn', 'birthday', 'family'].includes(S.project.event) };
   for (const f in fitsEv) FAMS[f].ok = fitsEv[f]; }
@@ -8153,15 +8154,15 @@ function photoSex(pOrId){ // 'M' גברים בלבד · 'W' נשים בלבד ·
   for (const f of p.faces || []){ if (f.w < .018 || (f.age != null && f.age < 13)) continue; // ילדים לא נספרים
     const g = SEP_G && SEP_G.has(f) ? SEP_G.get(f) : f.g; if (g == null) continue;
     if (g >= .62) m++; else if (g <= .38) w++; }
-  const r = m && w ? 'X' : m ? 'M' : w ? 'W' : null; p._sex = r; p._sexV = SEP_G; return r;
+  const r = m && w ? (w === 1 && m >= 4 ? 'M' : m === 1 && w >= 4 ? 'W' : 'X') : m ? 'M' : w ? 'W' : null; p._sex = r; p._sexV = SEP_G; return r; // פנים אחת שזוהתה בטעות בקבוצה גדולה לא הופכת אותה למעורבת
 }
 /* האם זה אירוע דתי? רוב תמונות הקבוצה הן של מין אחד בלבד */
 function sepDetect(){
   let multi = 0, single = 0;
   for (const p of albumPhotos()){ let m = 0, w = 0;
     for (const f of p.faces || []){ if (f.w < .018 || (f.age != null && f.age < 13)) continue; const g = SEP_G && SEP_G.has(f) ? SEP_G.get(f) : f.g; if (g == null) continue; if (g >= .62) m++; else if (g <= .38) w++; }
-    if (m + w >= 3){ multi++; if (!m || !w) single++; } }
-  return {religious:multi >= 6 && single / multi >= .7, multi, single};
+    if (m + w >= 4){ multi++; if (Math.max(m, w) / (m + w) >= .75) single++; } } // קבוצות של 4+ מבוגרים: רובן גברים בלבד או נשים בלבד = אירוע דתי (תמונות משפחה מעורבות לא משנות)
+  return {religious:multi >= 6 && single / multi >= .6, multi, single};
 }
 function sepOn(){ const o = S.project && S.project.sep; if (o === 'on') return true; if (o === 'off') return false; SEP_G = sepFaceG(); return sepDetect().religious; }
 const sexClash = ids => { let m = false, w = false; for (const id of ids){ const s = photoSex(id); if (s === 'M') m = true; else if (s === 'W') w = true; } return m && w; };
