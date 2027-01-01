@@ -91,7 +91,7 @@ select{padding:8px;border:1px solid var(--line);border-radius:10px;font:inherit;
     <div id="zips"></div>
   </div>
   <button class="btn acc" id="shareAll">📤 שתף את כולם</button>
-  <p class="note">שיתוף פותח את תפריט השיתוף של הטלפון – בוחרים <b>Claude</b> כדי לשלוח ישר לשיחה. אם קובץ גדול מדי לשיתוף, לוחצים "הורדה" ומצרפים אותו מהתיקייה "הורדות".</p>
+  <p class="note">קבצים עד 45MB – "שיתוף" פותח את תפריט השיתוף, בוחרים <b>Claude</b>. קבצים גדולים יותר יורדים לתיקייה "הורדות", ומצרפים אותם בצ׳אט: 📎 ← קבצים ← הורדות. כדי שהשיתוף הישיר יעבוד – מדליקים "הקטנת תמונות" או מגדירים גודל קטן (למשל 45MB).</p>
   <button class="btn sec" id="againBtn">חלוקה חדשה</button>
 </section>
 </main>
@@ -183,6 +183,8 @@ $('zips').onclick = async e => { const b = e.target.closest('button'); if (!b) r
   if (b.dataset.a === 'dl') dl(f); else share([f]); };
 function dl(f){ const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
 async function share(files){
+  const big = files.filter(f => f.size > 45e6); // אנדרואיד לא מעביר בשיתוף קבצים גדולים – מורידים אותם ישר
+  if (big.length){ alert(big.length === files.length && files.length === 1 ? 'הקובץ גדול מדי לשיתוף ישיר מהדפדפן – הוא יורד עכשיו לתיקייה "הורדות". אחר כך בצ׳אט: 📎 ← קבצים ← הורדות.' : 'קבצים גדולים יורדים לתיקייה "הורדות" (גדולים מדי לשיתוף ישיר). מצרפים אותם בצ׳אט: 📎 ← קבצים ← הורדות.'); big.forEach(dl); files = files.filter(f => f.size <= 45e6); if (!files.length) return; }
   if (navigator.canShare && navigator.canShare({files})){ try{ await navigator.share({files, title:files.length > 1 ? 'קובצי ZIP' : files[0].name}); }catch(e){ if (e.name !== 'AbortError') alert('השיתוף נכשל – נסה "הורדה" ואז צרף מהתיקייה "הורדות".'); } }
   else { alert('הדפדפן לא תומך בשיתוף קבצים – הקבצים יורדו לתיקייה "הורדות".'); files.forEach(dl); }
 }
